@@ -8,7 +8,7 @@
  * BUMP CACHE_NAME ON EVERY PUSH. Skipping it leaves phones on stale files.
  */
 
-const CACHE_NAME = "ento-shell-v91";
+const CACHE_NAME = "ento-shell-v92";
 
 // Without these the app cannot open at all, so a miss here is worth failing on.
 const CORE = [
@@ -23,6 +23,12 @@ const CORE = [
   "./icon-512.png",
   "./dashboard.html",
   "./chai-logo-white.svg",
+  // React itself. support.js fetches React and ReactDOM from unpkg.com at every
+  // boot and nothing here cached them, so the app could not render without a live
+  // connection to a CDN -- which is why the field tablets showed raw {{ }} text.
+  // index.html now points window.__resources at these two local copies instead.
+  "./vendor/react-18.3.1.production.min.js",
+  "./vendor/react-dom-18.3.1.production.min.js",
 ];
 
 // Styling and vendor code: wanted, but the app still runs without them, so each is

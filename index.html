@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- React is served from this repo, not from unpkg.com. support.js reads
+     window.__resources before it reaches for the CDN, so the app starts with
+     no internet at all. Without this the app cannot render offline. -->
+<script>window.__resources={"https://unpkg.com/react@18.3.1/umd/react.production.min.js":"./vendor/react-18.3.1.production.min.js","https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js":"./vendor/react-dom-18.3.1.production.min.js"};</script>
 <script src="./support.js"></script>
 </head>
 <body>
