@@ -8,9 +8,10 @@
  * BUMP CACHE_NAME ON EVERY PUSH. Skipping it leaves phones on stale files.
  */
 
-const CACHE_NAME = "ento-shell-v89";
+const CACHE_NAME = "ento-shell-v91";
 
-const SHELL = [
+// Without these the app cannot open at all, so a miss here is worth failing on.
+const CORE = [
   "./",
   "./index.html",
   "./support.js",
@@ -22,16 +23,26 @@ const SHELL = [
   "./icon-512.png",
   "./dashboard.html",
   "./chai-logo-white.svg",
+];
+
+// Styling and vendor code: wanted, but the app still runs without them, so each is
+// fetched on its own and a miss is allowed.
+//
+// The design system used to sit in CORE, inside one cache.addAll() with everything
+// else. addAll is all-or-nothing, and GitHub Pages serves this site through Jekyll,
+// which strips every path beginning with an underscore — so all six _ds files 404'd,
+// addAll rejected, and the install failed. A failed install means NO cached shell:
+// the app then only ever worked with a live connection, which for a field phone means
+// it did not work. One missing stylesheet must never cost the app its offline copy.
+// (deploy/.nojekyll now stops Jekyll stripping them; this split is so that the next
+// missing file is a cosmetic problem rather than an outage.)
+const OPTIONAL = [
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/styles.css",
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/_ds_bundle.js",
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/tokens/colors.css",
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/tokens/fonts.css",
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/tokens/spacing.css",
   "./_ds/chai-design-system-eb475a38-cb32-41b6-a2ce-822ca75afe8d/tokens/typography.css",
-];
-
-// Fetched opportunistically: a miss here must never fail the install.
-const VENDOR = [
   "https://cdn.jsdelivr.net/npm/chart.js@4.5.1",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
@@ -41,9 +52,13 @@ const VENDOR = [
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(SHELL);
-    await Promise.all(VENDOR.map((url) =>
-      cache.add(new Request(url, { mode: "no-cors" })).catch(() => null)));
+    await cache.addAll(CORE);
+    await Promise.all(OPTIONAL.map((url) => {
+      // Same-origin files are fetched normally so a 404 is seen as a 404; the
+      // cross-origin ones need no-cors and come back opaque either way.
+      const req = /^https?:/.test(url) ? new Request(url, { mode: "no-cors" }) : url;
+      return cache.add(req).catch(() => null);
+    }));
     self.skipWaiting();
   })());
 });
@@ -62,9 +77,21 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // The sheet: always live, never cached, never intercepted on failure.
-  if (url.hostname.endsWith("script.google.com")
-    || url.hostname.endsWith("script.googleusercontent.com")) {
+  // The backend: always live, never cached, never intercepted on failure.
+  //
+  // This rule named only script.google.com, from when the backend was a Google Apps
+  // Script. The backend moved to a Supabase function and the rule was not moved with
+  // it, so every call to it fell through to the cache-first branch below — including
+  // "?action=records", the whole dataset. Each pull was answered out of the cache and
+  // only then refreshed in the background, so a device was always handed the PREVIOUS
+  // pull's data. Syncing by hand hid this: you pressed again, and the second press
+  // showed what the first had fetched. Syncing automatically cannot hide it, because
+  // the point of it is that a device sees what the other devices have just sent.
+  //
+  // It was also writing the entire records payload into the cache on every pull —
+  // storage pressure on a phone, for data the app already keeps in localStorage.
+  const API_HOSTS = ["supabase.co", "script.google.com", "script.googleusercontent.com"];
+  if (API_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith("." + h))) {
     return;
   }
 
